@@ -8,7 +8,7 @@ x-lab-stage: evaluated
 x-lab-target: "opencode-plugin"
 x-lab-victory: "An OpenCode V2 permission-hook plugin that applies validated, reason-only policy rules to shell commands, writes and reads, fails closed on invalid options, supports dry-run and audit logging, and passes unit tests plus isolated-server load verification"
 x-lab-created: "2026-12-26T14:53:56Z"
-x-lab-updated: "2026-12-26T15:28:33Z"
+x-lab-updated: "2026-12-26T16:27:39Z"
 ---
 
 # opencode-lab-guard
