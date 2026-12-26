@@ -45,5 +45,4 @@ migration to undo. Before installing, keep a copy of the previous plugin directo
 and `opencode.json(c)`. To roll back, remove the plugin directory and its config
 entry (or restore the config backup) and let OpenCode reload; verify the plugin no
 longer appears in `GET /api/plugin` and that the previous config is in effect.
-Manifest notes under `rollback.notes` list any plugin-specific state (for example
-optional log files or handoff Markdown) that remains on disk.
+The plugin stores no state; the optional audit JSONL file (if configured) remains on disk and can be removed separately.
