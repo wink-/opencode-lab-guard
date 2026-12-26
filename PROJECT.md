@@ -4,11 +4,11 @@ title: "opencode-lab-guard"
 description: "OpenCode V2 server plugin: a best-effort policy guard that denies or asks before unsafe commands, paths and reads for unattended agents"
 tags: [project, opencode, plugin, safety]
 x-lab-owner: "Oracle"
-x-lab-stage: lab
+x-lab-stage: evaluated
 x-lab-target: "opencode-plugin"
 x-lab-victory: "An OpenCode V2 permission-hook plugin that applies validated, reason-only policy rules to shell commands, writes and reads, fails closed on invalid options, supports dry-run and audit logging, and passes unit tests plus isolated-server load verification"
 x-lab-created: "2026-12-26T14:53:56Z"
-x-lab-updated: "2026-12-26T15:25:00Z"
+x-lab-updated: "2026-12-26T15:28:33Z"
 ---
 
 # opencode-lab-guard

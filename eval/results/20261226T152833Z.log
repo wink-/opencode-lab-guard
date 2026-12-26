@@ -1,0 +1,13 @@
+project: opencode-lab-guard
+command: bash eval/evaluate.sh
+time_utc: 2026-12-26T15:28:33Z
+exit_code: 0
+---- output ----
+bun test v1.4.5 (a7733435c)
+
+ 41 pass
+ 0 fail
+ 242 expect() calls
+Ran 41 tests across 2 files. [29.00ms]
+okf_check: 4 markdown file(s), 2 concept(s), 0 error(s), 0 warning(s)
+PASS: objective evaluation
