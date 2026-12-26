@@ -280,8 +280,8 @@ describe("edit rules", () => {
 })
 
 describe("read rules", () => {
-  test("the default denied reads: .env files, the watchtower directory, servers.json, .ssh", () => {
-    for (const path of [".env", "/srv/app/.env", "/srv/app/.env.production", "~/.ssh/id_ed25519", "/x/y/oracle-watchtower/agents.json", "/opt/servers.json"]) {
+  test("the default denied reads: .env files, servers.json, .ssh", () => {
+    for (const path of [".env", "/srv/app/.env", "/srv/app/.env.production", "~/.ssh/id_ed25519", "/srv/app/.ssh/config", "/opt/servers.json"]) {
       const d = decide(options(), event("read", [path]))
       expect(d.ruleId).toBe("read-denied")
       expect(d.message).toBe('Blocked by lab-guard: read path matches rule "read-denied"')

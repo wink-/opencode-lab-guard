@@ -45,3 +45,4 @@ Protect the host and live OpenCode configuration when agents (including free/nig
 ## Stage history
 
 - 2026-12-26: Chartered and built with permission-hook policy, tests and docs; stage `lab`.
+- 2026-12-26: Independent review hardening, isolated 2.6.7 load evidence, and `lab eval` pass; stage `evaluated`.

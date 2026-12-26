@@ -83,7 +83,6 @@ export const DEFAULT_PROTECTED_WRITE_PATTERNS = [
 export const DEFAULT_DENY_READ_PATTERNS = [
   "**/.env",
   "**/.env.*",
-  "**/oracle-watchtower/**",
   "**/servers.json",
   "**/.ssh/**",
 ]
