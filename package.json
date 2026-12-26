@@ -1,0 +1,11 @@
+{
+  "name": "opencode-lab-guard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenCode V2 server plugin: a best-effort policy guard that denies or asks before unsafe commands, paths and reads for unattended agents",
+  "exports": { ".": "./index.ts" },
+  "scripts": {
+    "test": "bun test"
+  }
+}

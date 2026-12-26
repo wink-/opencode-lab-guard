@@ -1,24 +1,67 @@
 # opencode-lab-guard
 
-OpenCode V2 policy guard plugin: deny/ask unsafe tools, paths and commands for unattended agents
+OpenCode V2 server plugin that enforces a **best-effort policy guard** for unattended agents: unsafe shell commands, protected writes, reads of secret files, and edits outside allowed roots are denied or asked before they run. It is a defense-in-depth policy layer, **not** an OS sandbox.
 
-## Layout
+Tested against OpenCode 2.6.7 V2 plugin contracts (`ctx.permission.hook("evaluate")`).
 
-- `src/` — implementation
-- `scripts/lab.sh` — bring up a disposable local environment
-- `scripts/test.sh` — automated tests
-- `eval/evaluate.sh` — evaluation entry point; logs go in `eval/results/`
-- `deploy/manifest.yaml` — target definitions and health checks (no secrets)
-- `docs/` — OKF v0.3 documentation bundle
-- `PROJECT.md` — charter, victory criteria, stage, and evaluation plan
+## What it does
 
-## Quick start
+- Registers one permission `evaluate` hook. OpenCode calls it for `allow` and `ask` decisions after its own configured rules; an explicit configured `deny` is final and never reaches the hook.
+- Matching rules change the event to `deny` (default) or `ask` with a short reason naming only the rule id — never the command, path or secret.
+- Invalid options **fail closed**: every allow/ask event becomes a deny until the configuration is fixed, and the server log names the option keys (not values).
+- Optional JSONL audit log records timestamp, action, rule id, effect, agent and whether applied/dry-run; no commands, paths or secrets.
 
-```bash
-./scripts/lab.sh
-~/lab/bin/lab eval opencode-lab-guard
+## Policy (defaults)
+
+- **Shell** (regexes at command position, tolerant of `env`, `VAR=...`, `nohup`/`time`/`exec`/`nice`): `sudo`/`doas`; package installs/upgrades/removals (`apt`/`apt-get`/`dnf`/`yum`/`brew`/`snap`/`pacman` flags); `rm -rf`/`rm -fr`; `git reset --hard`; `git clean -f*`; `shutdown`/`reboot`/`poweroff`/`halt`; `mkfs`/`dd ... of=`; `curl`/`wget` piped or process-substituted into a shell; `systemctl`; `opencode service restart|stop`; commands touching `servers.json`/`opencode.db`.
+- **Edit/write/patch paths**: protected patterns default to system dirs (`/etc`, `/usr`, `/var`, `/boot`) and live OpenCode dirs (`~/.config/opencode`, `~/.local/state/opencode`, `~/.local/share/opencode`); when `allowedWriteRoots` is non-empty, edits outside those roots match `edit-outside-roots`.
+- **Read paths**: defaults deny `.env`, `.env.*` (`.env.example` is allowlisted), `**/oracle-watchtower/**`, `**/servers.json`, `**/.ssh/**`.
+
+Limits are documented: shell matching is heuristic and cannot parse arbitrary quoting, `eval`, sourced scripts or obfuscation. Use OpenCode's own `permissions` rules and OS-level boundaries for stronger guarantees.
+
+## Configuration
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "./plugins/lab-guard",
+      "options": {
+        "mode": "deny",
+        "dryRun": false,
+        "exemptAgents": ["explore"],
+        "allowedWriteRoots": ["/path/to/lab", "/tmp/work"],
+        "auditLog": "/path/to/audit/lab-guard.jsonl"
+      }
+    }
+  ]
+}
 ```
 
-Lab rules live in [`~/AGENTS.md`](../../AGENTS.md). This project is built and
-evaluated on Oracle; it is deployed on `opencode-plugin` by its target owner, not
-from the lab.
+| Option | Meaning |
+| --- | --- |
+| `mode` | `deny` (default) or `ask` when a rule matches. |
+| `dryRun` | Log the intended decision but leave the event unchanged (default `false`). |
+| `exemptAgents` | Agent ids never guarded by this plugin. |
+| `allowedWriteRoots` | If non-empty, `edit` targets outside these absolute/`~` roots are matched (protected patterns still apply first). |
+| `protectedWritePatterns`, `denyReadPatterns` | Arrays of path globs; supplying either replaces its defaults. |
+| `deniedShellRegexes` | Array of regex strings; supplying it replaces the default shell rules. Known defaults keep their rule ids; others get `shell-custom-N`. Matching is case-sensitive. |
+| `auditLog` | Optional JSONL path; failures are logged and never block the decision. |
+| `log` | Optional logger function (tests/reuse); defaults to server stderr. |
+
+## Install and verify
+
+1. Copy `index.ts` and `logic.ts` into a plugin directory, e.g. `~/.config/opencode/plugins/lab-guard/`.
+2. Add the plugin entry to global `opencode.json(c)` and reload. Confirm `GET /api/plugin?location[directory]=<dir>` lists `opencode.lab-guard` active.
+3. Exercise a rule: with default policy, a `shell` action whose resource is `sudo reboot` is denied with `Blocked by lab-guard: shell command matches rule "shell-sudo"`; a normal command passes. Check the server log for `[lab-guard] decision ...`.
+
+No secrets, network calls, prompts, processes or package installs are used by the plugin.
+
+## Development
+
+```bash
+bun test          # 41 unit tests (pure logic + hook wiring with mocks; no server or credentials)
+bash eval/evaluate.sh
+```
+
+Source: `index.ts` (Plugin.define entry and permission hook), `logic.ts` (options, globs, path normalization, shell rules, decisions, audit writer), `index.test.ts`, `logic.test.ts`.

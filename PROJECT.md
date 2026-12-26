@@ -1,43 +1,47 @@
 ---
 type: Project
 title: "opencode-lab-guard"
-description: "OpenCode V2 policy guard plugin: deny/ask unsafe tools, paths and commands for unattended agents"
-tags: [project]
+description: "OpenCode V2 server plugin: a best-effort policy guard that denies or asks before unsafe commands, paths and reads for unattended agents"
+tags: [project, opencode, plugin, safety]
 x-lab-owner: "Oracle"
-x-lab-stage: idea
+x-lab-stage: lab
 x-lab-target: "opencode-plugin"
-x-lab-victory: "Describe what must be true to call this project conquered"
+x-lab-victory: "An OpenCode V2 permission-hook plugin that applies validated, reason-only policy rules to shell commands, writes and reads, fails closed on invalid options, supports dry-run and audit logging, and passes unit tests plus isolated-server load verification"
 x-lab-created: "2026-12-26T14:53:56Z"
-x-lab-updated: "2026-12-26T14:53:56Z"
+x-lab-updated: "2026-12-26T15:25:00Z"
 ---
 
 # opencode-lab-guard
 
-OpenCode V2 policy guard plugin: deny/ask unsafe tools, paths and commands for unattended agents
+Best-effort policy guard for unattended OpenCode agents.
 
 ## Purpose
 
-Why this project exists and who it serves.
+Protect the host and live OpenCode configuration when agents (including free/nightly agents) run unattended: block or ask on dangerous shell commands, protected writes, secret reads and writes outside allowed roots before a tool executes.
 
 ## Scope
 
-What is in scope for the laboratory build.
+- One `ctx.permission.hook("evaluate")` policy hook with strict options validation and fail-closed behavior.
+- Default shell rules, protected write globs, read-secret globs, allowed write roots, agent exemptions, dry-run, optional JSONL audit log.
+- Unit tests and docs; no prompts, credentials, network access or system installs.
 
 ## Victory criteria
 
-Concrete, verifiable outcomes that mean this project is ready to promote and
-deploy. Link to the evidence that proves them.
+- `bun test` (41 tests) and `eval/evaluate.sh` pass; plugin loads in OpenCode 2.6.7 isolated server and registers its hook.
+- Matching events are denied/asked with rule-id-only messages; existing configured `deny`, exemptions and dry-run behave correctly; invalid options deny allow/ask events; audit log contains no command/path/secret.
+- Documented as a best-effort guard, not an OS sandbox.
 
 ## Non-goals
 
-What this project deliberately does not do.
+- OS-level isolation, arbitrary shell parsing, network sandboxing, or replacing OpenCode's own permission configuration.
+- Enforcing policy inside already-running tool calls or subprocesses.
 
 ## Evaluation plan
 
-- Objective checks: what `eval/evaluate.sh` runs.
-- Judgment rubric: what `eval/criteria.md` scores.
-- Promotion target and deploy owner: `opencode-plugin`.
+- Objective: `bash scripts/test.sh` (`bun test`, 41 tests), `bash eval/evaluate.sh` (tests + OKF validation when lab CLI present), isolated OpenCode 2.6.7 server load check.
+- Judgment: `eval/criteria.md`.
+- Promotion target: `opencode-plugin`; manual install in a host's OpenCode config, requires approval.
 
 ## Stage history
 
-Record stage changes, releases, and deployment outcomes here.
+- 2026-12-26: Chartered and built with permission-hook policy, tests and docs; stage `lab`.

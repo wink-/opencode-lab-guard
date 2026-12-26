@@ -5,13 +5,13 @@ targets:
   staging:
     host: null
     method: manual
-    healthcheck: null
+    healthcheck: "isolated OpenCode 2.6.7 server lists opencode.lab-guard active in GET /api/plugin?location[directory]=<dir> and logs its [lab-guard] active line; unit tests pass"
     requires_approval: false
   production:
     host: null
     method: manual
-    healthcheck: null
+    healthcheck: "plugin active in /api/plugin for the location; a test dangerous shell action is denied with rule id shell-sudo and normal commands pass; audit log optional"
     requires_approval: true
 rollback:
-  method: redeploy_previous_tag
-  notes: "Document exact rollback commands here."
+  method: remove_config_entry
+  notes: "Remove the lab-guard plugin directory and its opencode.json(c) entry (config reloads live without restart), or restore the previous config backup. The plugin stores no state and writes only the optional audit JSONL file."
