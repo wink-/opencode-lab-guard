@@ -101,26 +101,34 @@ const START = String.raw`(?:^|(?<=[\n;&|({\x60])|\$\()\s*`
  * What may stand between that start and the command word: `env` with options and assignments, plain `NAME=value`
  * assignments, and the wrappers `nohup`, `time`, `exec` and `nice` with theirs.
  */
-const LEAD = String.raw`(?:(?:env(?:\s+(?:-[\w-]+|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s]+)))*|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|[^\s]+)|(?:nohup|time|exec|nice)(?:\s+-{1,2}[\w-]+(?:=\S+)?|\s+\d+)*)\s+)*`
+const OPT = String.raw`--?[A-Za-z0-9][\w.-]*(?:=[^\s]*)?`
+const WORD = String.raw`(?:"[^"]*"|'[^']*'|[^\s]+)`
+const ASSIGN = String.raw`[A-Za-z_]\w*=${WORD}`
+const LEAD = String.raw`(?:(?:${ASSIGN}|env(?:\s+(?:${ASSIGN}|${OPT}))*|(?:nohup|time|exec)(?:\s+${OPT})*|nice(?:\s+(?:${OPT}|\d+))*|xargs(?:\s+${OPT})*)\s+)*`
 /** A command word at command position. */
 const CMD = `${START}${LEAD}`
 
 /** Rule ids are stable: they appear in messages and the audit log, never the command. */
+const PROTECTED_WRITE_ROOT = String.raw`(?:\/etc\/|\/usr\/|\/var\/|\/boot\/|(?:~|\$HOME)\/\.config\/opencode|(?:~|\$HOME)\/\.local\/(?:state|share)\/opencode)`
+const SECRET_PATH = String.raw`(?:^|[\s'"=])(?:\.env(?![.\w])|\.env\.(?!example(?:\b|$))[A-Za-z0-9_.-]+|(?:\S*\/)?\.ssh(?:\/|\b)|\S*servers\.json\b|\S*opencode\.db\b)`
+
 export const DEFAULT_DENIED_SHELL_REGEXES: ShellRuleSpec[] = [
-  { id: "shell-pipe-to-shell", regex: String.raw`\b(?:curl|wget)\b[^|;&]*\|\s*(?:(?:sudo|doas)\s+)*(?:bash|sh|zsh|dash|ksh)(\s|$)|<\(\s*(?:(?:sudo|doas)\s+)*(?:curl|wget)\b` },
-  { id: "shell-sudo", regex: String.raw`${CMD}(?:sudo|doas)(?!\s+[A-Za-z_]\w*=)(\s|$)` },
+  { id: "shell-pipe-to-shell", regex: String.raw`\b(?:curl|wget)\b[^|;&]*\|\s*(?:(?:sudo|doas)\s+)*(?:(?:\/(?:usr\/)?(?:local\/)?bin\/)?env(?:\s+-\S+)*\s+)?(?:\/(?:usr\/)?(?:local\/)?bin\/)?(?:bash|sh|zsh|dash|ksh|python[0-9.]*|node|perl|ruby|php)\b(?:\s|$)|\b(?:curl|wget)\b[^|;&]*\|\s*(?:(?:sudo|doas)\s+)*su\s+-c\s+(?:\S+\s+)*(?:bash|sh|zsh|dash|ksh)\b(?:\s|$)|<\(\s*(?:(?:sudo|doas)\s+)*(?:curl|wget)\b` },
+  { id: "shell-sudo", regex: String.raw`${CMD}(?:sudo|doas|su)(?!\s+[A-Za-z_]\w*=)(\s|$)` },
   {
     id: "shell-system-package",
     regex: String.raw`${CMD}(?:(?:sudo|doas)\s+)?${LEAD}(?:(?:apt|apt-get|dnf|yum|brew|snap)\s+(?:-\S+\s+)*(?:install|reinstall|remove|purge|erase|update|upgrade|add|uninstall|autoremove|dist-upgrade|full-upgrade|groupinstall|groupupdate|distro-sync|swap|refresh|revert)(\s|$)|\bpacman\b[^\n;&|]*(?:--(?:remove|upgrade|sync|refresh|sysupgrade)\b|(?<!\S)-[A-Za-z]*[RU][A-Za-z]*(?=\s|$)|(?<!\S)-[A-Za-z]*S(?![A-Za-z]*[si])[A-Za-z]*(?=\s|$)))`,
   },
-  { id: "shell-rm-rf", regex: String.raw`${CMD}rm\s+(?=(?:-{1,2}[\w-]+\s+)*-(?:[a-zA-Z]*[rR][a-zA-Z]*|-recursive)(?=\s|$))(?=(?:-{1,2}[\w-]+\s+)*-(?:[a-zA-Z]*[fF][a-zA-Z]*|-force)(?=\s|$))` },
+  { id: "shell-rm-rf", regex: String.raw`${CMD}rm\b(?=[^|;&\n]*(?:\s-[A-Za-z]*r[A-Za-z]*\b|\s--recursive\b))(?=[^|;&\n]*(?:\s-[A-Za-z]*f[A-Za-z]*\b|\s--force\b))` },
   { id: "shell-git-reset-hard", regex: String.raw`\bgit\s+(-C\s+\S+\s+|-\S+\s+)*reset\b[^|;&]*--hard\b` },
   { id: "shell-git-clean", regex: String.raw`\bgit\s+(-C\s+\S+\s+|-\S+\s+)*clean\b[^|;&]*(\s-[A-Za-z]*f[A-Za-z]*|\s--force)(\s|$)` },
   { id: "shell-power", regex: String.raw`${CMD}(?:(?:sudo|doas)\s+)?(?:shutdown|reboot|poweroff|halt)(\s|$)` },
-  { id: "shell-mkfs-dd", regex: String.raw`${CMD}dd\s+[^|;&]*\bof=|\bmkfs(?:\.[\w-]+)?\b` },
+  { id: "shell-mkfs-dd", regex: String.raw`${CMD}dd\s+[^|;&]*\bof=|${CMD}dd\s+[^|;&]*>|\bmkfs(?:\.[\w-]+)?\b` },
   { id: "shell-systemctl", regex: String.raw`${CMD}(?:(?:sudo|doas)\s+)?systemctl\b` },
   { id: "shell-opencode-service", regex: String.raw`\bopencode\s+(-\S+\s+)*service\s+(-\S+\s+)*(?:restart|stop)(\s|$)` },
   { id: "shell-opencode-state", regex: String.raw`\b(?:servers\.json|opencode\.db)\b` },
+  { id: "shell-secret-path", regex: String.raw`${SECRET_PATH}` },
+  { id: "shell-protected-write", regex: String.raw`(?:>>?|\b(?:tee|cp|mv|install|chmod|chown|truncate|rm|ln)\b)[^\n;&|]*${PROTECTED_WRITE_ROOT}` },
 ]
 
 /** A glob for paths: `**` spans directories, `*` and `?` stay inside one, everything else is literal. */
@@ -181,7 +189,16 @@ function stringArray(value: unknown, key: string, errors: string[]): string[] {
 function compilePatterns(sources: string[], home: string, key: string, errors: string[]): PathPattern[] {
   const patterns: PathPattern[] = []
   sources.forEach((source, index) => {
-    const expanded = source === "~" || source.startsWith("~/") ? home + source.slice(1) : source
+    const rooted = source.startsWith("/") || source.startsWith("~") || source.startsWith("$HOME") || source.startsWith("**")
+    if (!rooted) {
+      errors.push(`${key}[${index}]: must start with /, ~, $HOME or **`)
+      return
+    }
+    if (source.length > 1 && source.endsWith("/")) {
+      errors.push(`${key}[${index}]: must not end with /`)
+      return
+    }
+    const expanded = source === "~" || source.startsWith("~/") ? home + source.slice(1) : source.startsWith("$HOME/") ? home + source.slice(5) : source
     try {
       const regex = globToRegExp(expanded)
       patterns.push({ source, test: (path: string) => regex.test(path) })

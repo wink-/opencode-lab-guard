@@ -41,7 +41,7 @@ describe("the plugin", () => {
     expect(plugin.id).toBe("opencode.lab-guard")
     expect(typeof plugin.setup).toBe("function")
     const { lines } = await load()
-    expect(lines).toEqual(["[lab-guard] active mode=deny dryRun=false exempt=0 roots=0 shell_rules=11 audit=off"])
+    expect(lines).toEqual(["[lab-guard] active mode=deny dryRun=false exempt=0 roots=0 shell_rules=13 audit=off"])
   })
 
   test("a matching command is denied with a reason that names the rule and nothing of the command", async () => {

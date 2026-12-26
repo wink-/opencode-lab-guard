@@ -20,7 +20,7 @@ status: draft
 | Shell rules | Command-position regexes tolerant of assignments, `env`, wrappers; rule ids stable | `logic.ts` |
 | Decision engine | First matching rule wins; never overrides existing deny or exempt agents; dry-run; rule-id-only messages | `logic.ts` |
 | Audit | JSONL entry writer (`ts`, `action`, `rule`, `effect`, `agent`, `dryRun`, `applied`); write failures logged | `logic.ts` |
-| Tests | 41 tests: policy logic + hook wiring with mocked OpenCode context | `logic.test.ts`, `index.test.ts` |
+| Tests | 44 tests: policy logic + hook wiring with mocked OpenCode context | `logic.test.ts`, `index.test.ts` |
 
 ## Flow
 
@@ -33,6 +33,6 @@ status: draft
 
 ## Boundaries
 
-- Best-effort policy, not an OS sandbox: shell heuristics deliberately do not match quoted/eval/sourced/script-file commands (documented limits).
+- Best-effort policy, not an OS sandbox: shell heuristics deliberately do not match quoted/eval/sourced/script-file commands (documented limits); shell path guards are pattern-based and read/edit globs bind the read/edit tool actions.
 - No secrets/commands/paths are logged; audit entries carry rule id only.
 - No network, credentials, prompts or subprocesses.

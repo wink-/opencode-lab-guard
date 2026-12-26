@@ -51,8 +51,8 @@ Limits are documented: shell matching is heuristic and cannot parse arbitrary qu
 
 ## Install and verify
 
-1. Copy `index.ts` and `logic.ts` into a plugin directory, e.g. `~/.config/opencode/plugins/lab-guard/`.
-2. Add the plugin entry to global `opencode.json(c)` and reload. Confirm `GET /api/plugin?location[directory]=<dir>` lists `opencode.lab-guard` active.
+1. Copy `index.ts` and `logic.ts` into a plugin directory outside auto-discovery, e.g. `~/.config/opencode/oracle-plugins/lab-guard/` (do not put it under auto-discovered `plugins/` while also adding a config entry: that loads the same id twice).
+2. Add the plugin entry `{"package": "./oracle-plugins/lab-guard", "options": {...}}` to global `opencode.json(c)` and reload. Confirm `GET /api/plugin?location[directory]=<dir>` lists `opencode.lab-guard` active.
 3. Exercise a rule: with default policy, a `shell` action whose resource is `sudo reboot` is denied with `Blocked by lab-guard: shell command matches rule "shell-sudo"`; a normal command passes. Check the server log for `[lab-guard] decision ...`.
 
 No secrets, network calls, prompts, processes or package installs are used by the plugin.
@@ -60,8 +60,9 @@ No secrets, network calls, prompts, processes or package installs are used by th
 ## Development
 
 ```bash
-bun test          # 41 unit tests (pure logic + hook wiring with mocks; no server or credentials)
+bun test          # 44 unit tests (pure logic + hook wiring with mocks; no server or credentials)
 bash eval/evaluate.sh
+bash scripts/lab.sh   # tests + isolated OpenCode 2.6.7 load check when opencode is installed
 ```
 
 Source: `index.ts` (Plugin.define entry and permission hook), `logic.ts` (options, globs, path normalization, shell rules, decisions, audit writer), `index.test.ts`, `logic.test.ts`.
