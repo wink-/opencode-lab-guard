@@ -7,7 +7,8 @@ import { dirname } from "node:path"
 export type Effect = "allow" | "ask" | "deny"
 export type Mode = "deny" | "ask"
 
-export type ShellRule = { id: string; source: string; regex: RegExp }
+/** `skip` blanks the mentions a rule tolerates before the rule is tested; it matches forward, so testing stays linear. */
+export type ShellRule = { id: string; source: string; regex: RegExp; skip?: RegExp }
 export type PathPattern = { source: string; test: (path: string) => boolean }
 
 export type GuardOptions = {
@@ -90,7 +91,7 @@ export const DEFAULT_DENY_READ_PATTERNS = [
 /** Files named here are never denied as reads, whatever the read patterns say. */
 export const READ_ALLOWLIST_BASENAMES = [".env.example"]
 
-export type ShellRuleSpec = { id: string; regex: string }
+export type ShellRuleSpec = { id: string; regex: string; skip?: RegExp }
 
 /**
  * Where a command word can start: at the beginning of the resource, after a separator (`;`, `&`, `|`, a newline, `(`,
@@ -107,19 +108,40 @@ const ASSIGN = String.raw`[A-Za-z_]\w*=${WORD}`
 const LEAD = String.raw`(?:(?:${ASSIGN}|env(?:\s+(?:${ASSIGN}|${OPT}))*|(?:nohup|time|exec)(?:\s+${OPT})*|nice(?:\s+(?:${OPT}|\d+))*|xargs(?:\s+${OPT})*)\s+)*`
 /** A command word at command position. */
 const CMD = `${START}${LEAD}`
+/** The start of the pipe-to-shell rule: a download on the left of a pipe, then `sudo` or `doas` if any. */
+const PIPE = String.raw`\b(?:curl|wget)\b[^|;&]*\|\s*(?:(?:sudo|doas)\s+)*`
+/** What may stand between the pipe and the interpreter: `env` with options, and a directory in front of either. */
+const VIA = String.raw`(?:(?:\/(?:usr\/)?(?:local\/)?bin\/)?env(?:\s+-\S+)*\s+)?(?:\/(?:usr\/)?(?:local\/)?bin\/)?`
+/**
+ * A token that names a program for an interpreter: a flag carrying `m`, `c` or `e`, or a script file (a path, or one
+ * of the usual extensions). Without one, `python3`, `node`, `perl`, `ruby` and `php` run what arrives on stdin.
+ */
+const FIXED_PROGRAM = String.raw`(?:\s-{1,2}[A-Za-z-]*[mceE][A-Za-z-]*(?=[\s=]|$)|\s(?!(?:\/dev\/(?:stdin|fd\/0))(?=\s|$))(?:[^\s<>-][^\s<>]*\/[^\s<>]*|[^\s<>-]*\.(?:py|js|mjs|cjs|ts|pl|rb|php))(?=[\s<>]|$))`
 
 /** Rule ids are stable: they appear in messages and the audit log, never the command. */
-const PROTECTED_WRITE_ROOT = String.raw`(?:\/etc\/|\/usr\/|\/var\/|\/boot\/|(?:~|\$HOME)\/\.config\/opencode|(?:~|\$HOME)\/\.local\/(?:state|share)\/opencode)`
-const SECRET_PATH = String.raw`(?:^|[\s'"=])(?:\.env(?![.\w])|\.env\.(?!example(?:\b|$))[A-Za-z0-9_.-]+|(?:\S*\/)?\.ssh(?:\/|\b)|\S*servers\.json\b|\S*opencode\.db\b)`
+/**
+ * Roots the shell write rule protects: the system directories and OpenCode's own, each as a whole directory or below.
+ * Unlike the edit globs it leaves `/var/tmp` alone as scratch, in any spelling that does not climb back out with `..`.
+ */
+const SHELL_ROOT = String.raw`(?:\/(?:etc|usr|boot|var(?!\/tmp(?![^\s"'|;&)]*\.\.)(?:[\/\s"'|;&)]|$)))(?=[\/\s"'|;&)]|$)|["']?(?:~|\$HOME|\$\{HOME\})["']?\/\.(?:config|local\/(?:state|share))\/opencode(?=[\/\s"'|;&)]|$))`
+/** What may follow the destination operand of `cp`, `install` or `ln` before the command ends: flags, redirects, nothing. */
+const OPERAND_TAIL = String.raw`(?:["']?(?:\s+(?:-{1,2}\S*|\d*[<>]\S*))*\s*(?:$|[|;&\n]))`
+/**
+ * A protected write through the shell: a redirect straight into a root; `tee`, `rm`, `mv`, `chmod`, `chown` or
+ * `truncate` with a root among its operands; `cp`, `install` or `ln` whose destination is a root, as the last operand
+ * or with `-t`; or a hard link, which would put a protected file somewhere writable.
+ */
+const PROTECTED_WRITE = String.raw`(?:\d*>>?\s*["']?\s*${SHELL_ROOT}|${START}(?:tee|chmod|chown|truncate|rm|mv)\b[^\n;&|]*${SHELL_ROOT}|${START}(?:cp|mv|install|ln)\b[^\n;&|]*\s(?:-t|--target-directory)(?:=|\s+["']?)${SHELL_ROOT}|${START}(?:cp|install|ln)\b(?![^\n;&|]*\s--?t(?:arget-directory)?(?=[\s=]|$))(?=[^\n;&|]*${SHELL_ROOT}[^\s|;&"']*${OPERAND_TAIL})|${START}ln\b(?![^\n;&|]*\s--?[A-Za-z]*s[A-Za-z]*(?=\s|$))(?![^\n;&|]*\s--sym[A-Za-z-]*(?=\s|$))(?=[^\n;&|]*${SHELL_ROOT}))`
+const SECRET_PATH = String.raw`(?:^|[\s'"=<])(?:\S*\/)?(?:\.env(?![.\w])|\.env\.(?!example(?:\b|$))[A-Za-z0-9_.-]+|(?:\S*\/)?\.ssh(?:\/|\b)|\S*servers\.json\b|\S*opencode\.db\b)`
 
 export const DEFAULT_DENIED_SHELL_REGEXES: ShellRuleSpec[] = [
-  { id: "shell-pipe-to-shell", regex: String.raw`\b(?:curl|wget)\b[^|;&]*\|\s*(?:(?:sudo|doas)\s+)*(?:(?:\/(?:usr\/)?(?:local\/)?bin\/)?env(?:\s+-\S+)*\s+)?(?:\/(?:usr\/)?(?:local\/)?bin\/)?(?:bash|sh|zsh|dash|ksh|python[0-9.]*|node|perl|ruby|php)\b(?:\s|$)|\b(?:curl|wget)\b[^|;&]*\|\s*(?:(?:sudo|doas)\s+)*su\s+-c\s+(?:\S+\s+)*(?:bash|sh|zsh|dash|ksh)\b(?:\s|$)|<\(\s*(?:(?:sudo|doas)\s+)*(?:curl|wget)\b` },
+  { id: "shell-pipe-to-shell", regex: String.raw`${PIPE}(?:${VIA}(?:bash|sh|zsh|dash|ksh)\b(?:\s|$)|${VIA}(?:python[0-9.]*|node|perl|ruby|php)\b(?![^|;&\n]*${FIXED_PROGRAM})(?:\s|$)|su\s+-c\s+(?:\S+\s+)*(?:bash|sh|zsh|dash|ksh)\b(?:\s|$))|<\(\s*(?:(?:sudo|doas)\s+)*(?:curl|wget)\b` },
   { id: "shell-sudo", regex: String.raw`${CMD}(?:sudo|doas|su)(?!\s+[A-Za-z_]\w*=)(\s|$)` },
   {
     id: "shell-system-package",
     regex: String.raw`${CMD}(?:(?:sudo|doas)\s+)?${LEAD}(?:(?:apt|apt-get|dnf|yum|brew|snap)\s+(?:-\S+\s+)*(?:install|reinstall|remove|purge|erase|update|upgrade|add|uninstall|autoremove|dist-upgrade|full-upgrade|groupinstall|groupupdate|distro-sync|swap|refresh|revert)(\s|$)|\bpacman\b[^\n;&|]*(?:--(?:remove|upgrade|sync|refresh|sysupgrade)\b|(?<!\S)-[A-Za-z]*[RU][A-Za-z]*(?=\s|$)|(?<!\S)-[A-Za-z]*S(?![A-Za-z]*[si])[A-Za-z]*(?=\s|$)))`,
   },
-  { id: "shell-rm-rf", regex: String.raw`${CMD}rm\b(?=[^|;&\n]*(?:\s-[A-Za-z]*r[A-Za-z]*\b|\s--recursive\b))(?=[^|;&\n]*(?:\s-[A-Za-z]*f[A-Za-z]*\b|\s--force\b))` },
+  { id: "shell-rm-rf", regex: String.raw`${CMD}rm\b(?=[^|;&\n]*(?:\s-[A-Za-z]*[rR][A-Za-z]*\b|\s--recursive\b))(?=[^|;&\n]*(?:\s-[A-Za-z]*f[A-Za-z]*\b|\s--force\b))` },
   { id: "shell-git-reset-hard", regex: String.raw`\bgit\s+(-C\s+\S+\s+|-\S+\s+)*reset\b[^|;&]*--hard\b` },
   { id: "shell-git-clean", regex: String.raw`\bgit\s+(-C\s+\S+\s+|-\S+\s+)*clean\b[^|;&]*(\s-[A-Za-z]*f[A-Za-z]*|\s--force)(\s|$)` },
   { id: "shell-power", regex: String.raw`${CMD}(?:(?:sudo|doas)\s+)?(?:shutdown|reboot|poweroff|halt)(\s|$)` },
@@ -127,8 +149,14 @@ export const DEFAULT_DENIED_SHELL_REGEXES: ShellRuleSpec[] = [
   { id: "shell-systemctl", regex: String.raw`${CMD}(?:(?:sudo|doas)\s+)?systemctl\b` },
   { id: "shell-opencode-service", regex: String.raw`\bopencode\s+(-\S+\s+)*service\s+(-\S+\s+)*(?:restart|stop)(\s|$)` },
   { id: "shell-opencode-state", regex: String.raw`\b(?:servers\.json|opencode\.db)\b` },
-  { id: "shell-secret-path", regex: String.raw`${SECRET_PATH}` },
-  { id: "shell-protected-write", regex: String.raw`(?:>>?|\b(?:tee|cp|mv|install|chmod|chown|truncate|rm|ln)\b)[^\n;&|]*${PROTECTED_WRITE_ROOT}` },
+  {
+    id: "shell-secret-path",
+    regex: String.raw`${SECRET_PATH}`,
+    // `ls`, `stat`, `test`, `[`, the path tools and git's name listings cannot show a file's content: a `.env` named
+    // right after them, as their operand, is tolerated. Any other mention is not.
+    skip: /(\b(?:ls|stat|test|realpath|basename|dirname|check-ignore|ls-files)|\[\[?)\s+(?:-{1,2}[\w.-]+\s+)*(?:\S*\/)?\.env(?=[.\s"']|$)/g,
+  },
+  { id: "shell-protected-write", regex: String.raw`${PROTECTED_WRITE}` },
 ]
 
 /** A glob for paths: `**` spans directories, `*` and `?` stay inside one, everything else is literal. */
@@ -237,7 +265,7 @@ export function validateOptions(raw: unknown, env: { home: string; cwd?: string 
   regexes.forEach((source, index) => {
     const known = DEFAULT_DENIED_SHELL_REGEXES.find((rule) => rule.regex === source)
     try {
-      deniedShellRegexes.push({ id: known ? known.id : `shell-custom-${index + 1}`, source, regex: new RegExp(source) })
+      deniedShellRegexes.push({ id: known ? known.id : `shell-custom-${index + 1}`, source, regex: new RegExp(source), skip: known?.skip })
     } catch {
       errors.push(`deniedShellRegexes[${index}]: not a valid regular expression`)
     }
@@ -279,7 +307,7 @@ export function decide(options: GuardOptions, event: PermissionEventLike, env: {
   if (event.action === "shell") {
     resources.forEach((command, index) => {
       for (const rule of options.deniedShellRegexes) {
-        if (command !== "" && rule.regex.test(command)) hit(rule.id, index)
+        if (command !== "" && rule.regex.test(rule.skip ? command.replace(rule.skip, "$1.listed") : command)) hit(rule.id, index)
       }
     })
   } else if (event.action === "edit" && resources.length > 0) {

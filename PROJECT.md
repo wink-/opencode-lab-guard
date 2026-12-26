@@ -27,7 +27,7 @@ Protect the host and live OpenCode configuration when agents (including free/nig
 
 ## Victory criteria
 
-- `bun test` (44 tests) and `eval/evaluate.sh` pass; plugin loads in OpenCode 2.6.7 isolated server and registers its hook.
+- `bun test` (50 tests) and `eval/evaluate.sh` pass; plugin loads in OpenCode 2.6.7 isolated server and registers its hook.
 - Matching events are denied/asked with rule-id-only messages; existing configured `deny`, exemptions and dry-run behave correctly; invalid options deny allow/ask events; audit log contains no command/path/secret.
 - Documented as a best-effort guard, not an OS sandbox.
 
@@ -38,7 +38,7 @@ Protect the host and live OpenCode configuration when agents (including free/nig
 
 ## Evaluation plan
 
-- Objective: `bash scripts/test.sh` (`bun test`, 44 tests), `bash eval/evaluate.sh` (tests + OKF validation when lab CLI present), isolated OpenCode 2.6.7 server load check.
+- Objective: `bash scripts/test.sh` (`bun test`, 50 tests), `bash eval/evaluate.sh` (tests + OKF validation when lab CLI present), isolated OpenCode 2.6.7 server load check.
 - Judgment: `eval/criteria.md`.
 - Promotion target: `opencode-plugin`; manual install in a host's OpenCode config, requires approval.
 
