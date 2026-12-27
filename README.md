@@ -19,6 +19,8 @@ Tested against OpenCode 2.6.7 V2 plugin contracts (`ctx.permission.hook("evaluat
 - **Shell secret paths** (`shell-secret-path`): any shell command that names `.env` or `.env.*` (`.env.example` stays readable), `.ssh`, `servers.json` or `opencode.db`, at any depth (`cat backend/.env.production`, `source ./.env`). Commands that cannot show a file's content (`ls`, `stat`, `test`, `[`, the path tools, `git check-ignore`, `git ls-files`) may name a `.env` as their operand. Denied on purpose as well, because the rule cannot tell a copy's destination from its source: `cp .env.example .env`, `docker run --env-file .env`, `diff .env.example .env`.
 - **Shell protected writes** (`shell-protected-write`): a redirect straight into a protected root (`> /etc/...`); `tee`, `rm`, `mv`, `chmod`, `chown` or `truncate` with a protected root among its operands; `cp`, `install` or `ln` whose destination is a protected root (the last operand, or `-t`/`--target-directory`); a hard link (`ln` without `-s`), which would put a protected file somewhere writable. Sources do not count: `cp /etc/os-release /tmp/` passes. The roots are the system directories and OpenCode's own, spelled with `~`, `$HOME` or `${HOME}`; unlike the edit globs the shell rule leaves `/var/tmp/` alone as scratch.
 
+Windows drive paths (`C:\...`) normalize alongside POSIX paths; the shell regexes remain POSIX-shell oriented.
+
 Limits are documented: shell matching is heuristic and cannot parse arbitrary quoting, `eval`, sourced scripts or obfuscation; the shell path rules read spelling only, so `cd /etc && ... > file`, `~/.config/../.config/opencode/...` and paths built from variables are not matched. Use OpenCode's own `permissions` rules and OS-level boundaries for stronger guarantees.
 
 ## Configuration
@@ -62,7 +64,7 @@ No secrets, network calls, prompts, processes or package installs are used by th
 ## Development
 
 ```bash
-bun test          # 50 unit tests (pure logic + hook wiring with mocks; no server or credentials)
+bun test          # 51 unit tests (pure logic + hook wiring with mocks; no server or credentials)
 bash eval/evaluate.sh
 bash scripts/lab.sh   # tests + isolated OpenCode 2.6.7 load check when opencode is installed
 ```

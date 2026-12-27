@@ -116,6 +116,22 @@ describe("path patterns and normalization", () => {
     expect(normalizePath("/var//log/", "/home/tester")).toBe("/var/log")
     expect(normalizePath("/srv\\app\\x", "/home/tester")).toBe("/srv/app/x")
   })
+  test("Windows drive paths normalize, stay rooted, and match expanded home patterns", () => {
+    expect(normalizePath("C:\\Users\\winkk\\proj\\", "C:\\Users\\winkk", "C:\\Users\\winkk\\proj")).toBe("C:/Users/winkk/proj")
+    expect(normalizePath("C:/Users/winkk/proj", "C:\\Users\\winkk", "D:\\other")).toBe("C:/Users/winkk/proj")
+    expect(normalizePath("src/../x.ts", "C:\\Users\\winkk", "C:\\Users\\winkk\\proj")).toBe("C:/Users/winkk/proj/x.ts")
+    expect(normalizePath("..", "C:\\Users\\winkk", "C:\\Users\\winkk")).toBe("C:/Users")
+    const env = { home: "C:\\Users\\winkk", cwd: "C:\\Users\\winkk\\proj" }
+    const res = validateOptions({ allowedWriteRoots: ["C:\\Users\\winkk\\proj", "/tmp"] }, env)
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    const win = (action: string, paths: string[]) => decideWith(res.options, event(action, paths), env)
+    expect(win("edit", ["C:\\Users\\winkk\\.config\\opencode\\opencode.json"]).ruleId).toBe("edit-protected")
+    expect(win("edit", ["C:\\Users\\winkk\\proj\\src\\a.ts"]).matched).toBe(false)
+    expect(win("edit", ["D:\\elsewhere\\a.ts"]).ruleId).toBe("edit-outside-roots")
+    expect(win("read", ["C:\\Users\\winkk\\proj\\.env"]).ruleId).toBe("read-denied")
+    expect(win("read", ["C:\\Users\\winkk\\.ssh\\id_ed25519"]).ruleId).toBe("read-denied")
+  })
 })
 
 describe("shell rules", () => {

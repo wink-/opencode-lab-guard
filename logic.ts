@@ -174,6 +174,10 @@ export function globToRegExp(pattern: string): RegExp {
   return new RegExp(source + "$")
 }
 
+const DRIVE = /^[A-Za-z]:\//
+const DRIVE_OR_SLASH = /^(?:\/|[A-Za-z]:[\\/])/
+const DRIVE_ROOT = /^[A-Za-z]:$/
+
 /** `~` and `$HOME` expanded, backslashes to slashes, `.` and `..` collapsed, no trailing slash. Symlinks are not followed. */
 export function normalizePath(input: string, home: string, cwd?: string): string {
   let path = input.trim()
@@ -181,13 +185,13 @@ export function normalizePath(input: string, home: string, cwd?: string): string
   else if (path.startsWith("~/")) path = home + path.slice(1)
   else if (path.startsWith("$HOME/")) path = home + path.slice(5)
   path = path.replace(/\\/g, "/")
-  if (!path.startsWith("/") && cwd) path = cwd.replace(/\/+$/, "") + "/" + path
+  if (!path.startsWith("/") && !DRIVE.test(path) && cwd) path = cwd.replace(/\\/g, "/").replace(/\/+$/, "") + "/" + path
   const rooted = path.startsWith("/")
   const parts: string[] = []
   for (const part of path.split("/")) {
     if (part === "" || part === ".") continue
     if (part === "..") {
-      if (parts.length > 0) parts.pop()
+      if (parts.length > 0 && !(parts.length === 1 && DRIVE_ROOT.test(parts[0]))) parts.pop()
       continue
     }
     parts.push(part)
@@ -215,17 +219,20 @@ function stringArray(value: unknown, key: string, errors: string[]): string[] {
 
 function compilePatterns(sources: string[], home: string, key: string, errors: string[]): PathPattern[] {
   const patterns: PathPattern[] = []
+  const normHome = home.replace(/\\/g, "/").replace(/\/+$/, "")
   sources.forEach((source, index) => {
-    const rooted = source.startsWith("/") || source.startsWith("~") || source.startsWith("$HOME") || source.startsWith("**")
+    const rooted = source.startsWith("/") || source.startsWith("~") || source.startsWith("$HOME") || source.startsWith("**") || DRIVE_OR_SLASH.test(source)
     if (!rooted) {
       errors.push(`${key}[${index}]: must start with /, ~, $HOME or **`)
       return
     }
-    if (source.length > 1 && source.endsWith("/")) {
+    if (source.length > 1 && (source.endsWith("/") || source.endsWith("\\"))) {
       errors.push(`${key}[${index}]: must not end with /`)
       return
     }
-    const expanded = source === "~" || source.startsWith("~/") ? home + source.slice(1) : source.startsWith("$HOME/") ? home + source.slice(5) : source
+    const expanded = (
+      source === "~" || source.startsWith("~/") ? normHome + source.slice(1) : source.startsWith("$HOME/") ? normHome + source.slice(5) : source
+    ).replace(/\\/g, "/")
     try {
       const regex = globToRegExp(expanded)
       patterns.push({ source, test: (path: string) => regex.test(path) })
@@ -254,8 +261,9 @@ export function validateOptions(raw: unknown, env: { home: string; cwd?: string 
   const roots = stringArray(input.allowedWriteRoots ?? [], "allowedWriteRoots", errors)
   const allowedWriteRoots: string[] = []
   roots.forEach((root, index) => {
-    if (!root.startsWith("/") && !root.startsWith("~")) errors.push(`allowedWriteRoots[${index}]: must be an absolute path or start with ~`)
-    else allowedWriteRoots.push(normalizePath(root, env.home, env.cwd))
+    if (!root.startsWith("/") && !root.startsWith("~") && !root.startsWith("$HOME/") && !root.startsWith("$HOME") && !DRIVE_OR_SLASH.test(root)) {
+      errors.push(`allowedWriteRoots[${index}]: must be an absolute path or start with ~`)
+    } else allowedWriteRoots.push(normalizePath(root, env.home, env.cwd))
   })
   const protectedWritePatterns = compilePatterns(stringArray(input.protectedWritePatterns ?? DEFAULT_PROTECTED_WRITE_PATTERNS, "protectedWritePatterns", errors), env.home, "protectedWritePatterns", errors)
   const denyReadPatterns = compilePatterns(stringArray(input.denyReadPatterns ?? DEFAULT_DENY_READ_PATTERNS, "denyReadPatterns", errors), env.home, "denyReadPatterns", errors)

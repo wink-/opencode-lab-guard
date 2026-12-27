@@ -20,7 +20,7 @@ status: draft
 | Shell rules | Command-position regexes tolerant of assignments, `env`, wrappers; rule ids stable | `logic.ts` |
 | Decision engine | First matching rule wins; never overrides existing deny or exempt agents; dry-run; rule-id-only messages | `logic.ts` |
 | Audit | JSONL entry writer (`ts`, `action`, `rule`, `effect`, `agent`, `dryRun`, `applied`); write failures logged | `logic.ts` |
-| Tests | 50 tests: policy logic + hook wiring with mocked OpenCode context | `logic.test.ts`, `index.test.ts` |
+| Tests | 51 tests: policy logic + hook wiring with mocked OpenCode context | `logic.test.ts`, `index.test.ts` |
 
 ## Flow
 
