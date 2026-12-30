@@ -7,8 +7,11 @@ import { dirname } from "node:path"
 export type Effect = "allow" | "ask" | "deny"
 export type Mode = "deny" | "ask"
 
-/** `skip` blanks the mentions a rule tolerates before the rule is tested; it matches forward, so testing stays linear. */
-export type ShellRule = { id: string; source: string; regex: RegExp; skip?: RegExp }
+/**
+ * `skip` blanks the mentions a rule tolerates before the rule is tested. It matches forward and consumes what it
+ * reads, so testing stays linear. `blank` receives the whole match and the capture groups.
+ */
+export type ShellRule = { id: string; source: string; regex: RegExp; skip?: { regex: RegExp; blank: (match: string, ...groups: string[]) => string } }
 export type PathPattern = { source: string; test: (path: string) => boolean }
 
 export type GuardOptions = {
@@ -90,7 +93,7 @@ export const DEFAULT_DENY_READ_PATTERNS = [
 /** Files named here are never denied as reads, whatever the read patterns say. */
 export const READ_ALLOWLIST_BASENAMES = [".env.example"]
 
-export type ShellRuleSpec = { id: string; regex: string; skip?: RegExp }
+export type ShellRuleSpec = { id: string; regex: string; skip?: ShellRule["skip"] }
 
 /**
  * Where a command word can start: at the beginning of the resource, after a separator (`;`, `&`, `|`, a newline, `(`,
@@ -151,9 +154,16 @@ export const DEFAULT_DENIED_SHELL_REGEXES: ShellRuleSpec[] = [
   {
     id: "shell-secret-path",
     regex: String.raw`${SECRET_PATH}`,
-    // `ls`, `stat`, `test`, `[`, the path tools and git's name listings cannot show a file's content: a `.env` named
-    // right after them, as their operand, is tolerated. Any other mention is not.
-    skip: /(\b(?:ls|stat|test|realpath|basename|dirname|check-ignore|ls-files)|\[\[?)\s+(?:-{1,2}[\w.-]+\s+)*(?:\S*\/)?\.env(?=[.\s"']|$)/g,
+    // `ls`, `stat`, `test`, `[`, the path tools and git's name listings cannot show a file's content: a `.env` (or a
+    // `.env.*`) named right after them, as their operand, is tolerated. Not when the command's output is piped on,
+    // which would hand the name to whatever comes next (`ls .env | xargs cat`). Any other mention is not. The tail
+    // up to the command's end is consumed with the operand (`>&` is a redirect, not a separator), so the command is
+    // read once however many listers it names.
+    skip: {
+      regex: /(\b(?:ls|stat|test|realpath|basename|dirname|check-ignore|ls-files)|\[\[?)\s+(?:-{1,2}[\w.-]+\s+)*(?:\S*\/)?\.env(?=[.\s"']|$)((?:[^|;&\n]*>\s*&)*[^|;&\n]*(?:[|;&\n]|$))/g,
+      /** Blanks the listed operand (group 1) unless group 2 ends in a pipe, which keeps the mention. */
+      blank: (match, listed, tail) => (tail.endsWith("|") ? match : `${listed}.listed${tail}`),
+    },
   },
   { id: "shell-protected-write", regex: String.raw`${PROTECTED_WRITE}` },
 ]
@@ -314,7 +324,7 @@ export function decide(options: GuardOptions, event: PermissionEventLike, env: {
   if (event.action === "shell") {
     resources.forEach((command, index) => {
       for (const rule of options.deniedShellRegexes) {
-        if (command !== "" && rule.regex.test(rule.skip ? command.replace(rule.skip, "$1.listed") : command)) hit(rule.id, index)
+        if (command !== "" && rule.regex.test(rule.skip ? command.replace(rule.skip.regex, rule.skip.blank) : command)) hit(rule.id, index)
       }
     })
   } else if (event.action === "edit" && resources.length > 0) {
