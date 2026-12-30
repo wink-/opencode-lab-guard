@@ -26,3 +26,13 @@ and rationale on the promotion PR or in `docs/`.
 Reviewer: Oracle (independent code review + release audit)
 Date: 2026-12-26
 Evidence links: `eval/results/`, `docs/log.md`
+
+## Re-check — 2026-12-30 (documentation/behaviour audit)
+
+README statements were checked against decisions with focused tests: the secret-path
+lister exemption (`.env` and `.env.*`, one operand, `.env`-only, ending at a pipe),
+replace-not-add semantics of the pattern/regex arrays, `dd` redirect forms, `**/.ssh/**`
+not matching the directory entry, variable-built path limits and rule-table precedence.
+One behaviour fix came out of it (`ls .env | xargs cat` is now denied); the 228
+reference-scenario decisions are otherwise unchanged. Scores above are unchanged.
+Evidence: `eval/results/20261230T034903Z.log`, `eval/results/20261230T034903Z-isolated-load.log`, `docs/log.md`.
